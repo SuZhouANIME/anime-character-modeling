@@ -1,0 +1,4 @@
+# Optional. Use a separate Python 3.10+ virtual environment for measure.py.
+# Blender tools use Blender's built-in Python and NumPy.
+numpy>=1.24
+Pillow>=10.0
