@@ -13,12 +13,16 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 
-def points(obj, deps):
+def points(obj, deps, *, allow_empty=False):
     ev = obj.evaluated_get(deps)
     data = ev.to_mesh()
     try:
-        if data is None or not len(data.vertices):
-            raise ValueError("An evaluated mesh has no vertices.")
+        if data is None:
+            raise ValueError("Could not obtain an evaluated mesh.")
+        if not len(data.vertices):
+            if not allow_empty:
+                raise ValueError("An evaluated mesh has no vertices.")
+            return np.empty((0, 3), dtype=float)
         v = np.empty(3*len(data.vertices), dtype=np.float32)
         data.vertices.foreach_get("co", v)
         mat = np.asarray(ev.matrix_world, dtype=float)
@@ -73,7 +77,7 @@ def main():
             row = dict(yaw_deg=angle, camera_travel=step, target_miss=miss,
                        orientation_error_deg=min(rot_err, abs(360.0-rot_err)), meshes=[])
             for ob, before in zip(objs, base):
-                now = points(ob, deps)
+                now = points(ob, deps, allow_empty=True)
                 entry = dict(initial_count=len(before), count=len(now))
                 if before.shape == now.shape:
                     delta = np.linalg.norm(now-before, axis=1)
