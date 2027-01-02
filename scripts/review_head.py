@@ -24,7 +24,10 @@ def arguments():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--objects", nargs="+", required=True, help="Exact mesh names in the active view layer")
     p.add_argument("--out", type=Path, required=True, help="New directory only")
-    p.add_argument("--match", type=Path, help="Reuse the framing in an earlier report.json")
+    frame = p.add_mutually_exclusive_group()
+    frame.add_argument("--match", type=Path, help="Reuse the framing in an earlier report.json")
+    frame.add_argument("--padding", type=float, default=1.0,
+                       help="Multiply the automatic framing width and height by this factor (default: 1)")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if not bpy.app.background or not bpy.data.filepath:
         p.error("Open a saved .blend in a separate background process.")
@@ -32,6 +35,8 @@ def arguments():
         p.error("Output already exists. Pick a new directory.")
     if len(set(args.objects)) != len(args.objects):
         p.error("Duplicate mesh name.")
+    if not math.isfinite(args.padding) or args.padding < 1:
+        p.error("--padding must be a finite number greater than or equal to 1.")
     return args
 
 
@@ -94,7 +99,7 @@ def snapshot(scene, names):
     return stats, points
 
 
-def framing(points, previous):
+def framing(points, previous, padding=1.0):
     if previous:
         obj = json.loads(previous.read_text(encoding="utf-8"))
         if obj.get("format") != "head-review-1":
@@ -102,7 +107,7 @@ def framing(points, previous):
         center, size = np.array(obj["center"], dtype=float), float(obj["ortho_scale"])
     else:
         center = (points.min(axis=0) + points.max(axis=0)) * 0.5
-        size = float(np.linalg.norm(points - center, axis=1).max()) * 2.22
+        size = float(np.linalg.norm(points - center, axis=1).max()) * 2.22 * padding
     if center.shape != (3,) or not np.isfinite(center).all() or not math.isfinite(size) or size <= 0:
         raise ValueError("Invalid framing. Check the input mesh or report.")
     return center, size
@@ -140,7 +145,7 @@ def main():
     frame = bpy.context.scene.frame_current
     scene = bpy.data.scenes.new("Head review")
     stats, points = snapshot(scene, args.objects)
-    center, size = framing(points, args.match)
+    center, size = framing(points, args.match, args.padding)
     # Normalize only the temporary snapshots. The same baseline frame can be reused.
     for ob in scene.objects:
         ob.location = Vector(-center / size)
